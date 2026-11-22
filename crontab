@@ -7,7 +7,6 @@ STOCKDB=/home/bill/code/asx/asx-data/stockdb
 DATA=/home/bill/code/asx/asx-data
 ANNOUNCEMENTS=/home/bill/code/asx/asx-announcements
 WEB=/home/bill/code/asx/asx-web
-METALS_DEV_API_KEY=ISPELSLJBHBURV1FQYO43651FQYO4
 
 # Daily symbol refresh from ASX official CSV — picks up new listings within 1 day.
 # Offset 2 min after fetch_shorts (both below, same 08:00 weekday slot) — was
@@ -106,7 +105,7 @@ METALS_DEV_API_KEY=ISPELSLJBHBURV1FQYO43651FQYO4
 
 # Industrial metals from metals.dev API — weekly Sunday 22:00 UTC (Monday 8am AEST)
 # Fetches: LEAD, ALUMINIUM, ZINC, NICKEL (all in one API request)
-0 22 * * 0 python3 $DATA/scripts/fetch_metals_dev.py --db $STOCKDB/stockdb.db --api-key $METALS_DEV_API_KEY >> /tmp/fetch_metals_dev.log 2> >(tee -a /tmp/fetch_metals_dev.log >&2)
+0 22 * * 0 python3 $DATA/scripts/fetch_metals_dev.py --db $STOCKDB/stockdb.db >> /tmp/fetch_metals_dev.log 2> >(tee -a /tmp/fetch_metals_dev.log >&2)
 
 # Previous business day catch-up — fills any announcements filed after the last --today run, then extracts
 30 6 * * 1-5 $ANNOUNCEMENTS/fetch_and_extract.sh >> $ANNOUNCEMENTS/logs/prevday.log 2> >(tee -a $ANNOUNCEMENTS/logs/prevday.log >&2)
