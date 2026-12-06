@@ -7,109 +7,111 @@ STOCKDB=/home/bill/code/asx/asx-data/stockdb
 DATA=/home/bill/code/asx/asx-data
 ANNOUNCEMENTS=/home/bill/code/asx/asx-announcements
 WEB=/home/bill/code/asx/asx-web
+# Cron logs: persistent dir (/tmp is tmpfs, wiped on reboot); rotated by the logrotate job below.
+LOGS=/home/bill/code/asx/logs
 
 # Daily symbol refresh from ASX official CSV — picks up new listings within 1 day.
 # Offset 2 min after fetch_shorts (both below, same 08:00 weekday slot) — was
 # colliding on stockdb.db ("database is locked").
-2 8 * * 1-5 make -C $STOCKDB fetch_symbols >> /tmp/fetch_symbols.log 2> >(tee -a /tmp/fetch_symbols.log >&2)
+2 8 * * 1-5 make -C $STOCKDB fetch_symbols >> $LOGS/fetch_symbols.log 2> >(tee -a $LOGS/fetch_symbols.log >&2)
 
 # Weekly symbol name changes (renames) — Friday morning. Also migrates
 # stockdb.db's own market-data history (endofday, dividends, fundamentals,
 # etc.) from old_symbol to new_symbol for each newly-effective rename.
-15 8 * * 5 python3 $DATA/scripts/fetch_symbol_changes.py --db $STOCKDB/stockdb.db >> /tmp/symbol-changes.log 2> >(tee -a /tmp/symbol-changes.log >&2)
+15 8 * * 5 python3 $DATA/scripts/fetch_symbol_changes.py --db $STOCKDB/stockdb.db >> $LOGS/symbol-changes.log 2> >(tee -a $LOGS/symbol-changes.log >&2)
 
 # Migrate announcements.db's own history (announcements, extracted_*,
 # registrar_map) for the same renames — after the above so symbol_changes is
 # already up to date. Reads stockdb.db read-only; see migrate_symbol_history.py.
-25 8 * * 5 python3 $ANNOUNCEMENTS/migrate_symbol_history.py --db $ANNOUNCEMENTS/announcements.db >> /tmp/migrate-symbol-history.log 2> >(tee -a /tmp/migrate-symbol-history.log >&2)
+25 8 * * 5 python3 $ANNOUNCEMENTS/migrate_symbol_history.py --db $ANNOUNCEMENTS/announcements.db >> $LOGS/migrate-symbol-history.log 2> >(tee -a $LOGS/migrate-symbol-history.log >&2)
 
 # Every trading day at 08:00 — short positions
-0 8 * * 1-5 make -C $STOCKDB fetch_shorts >> /tmp/fetch_shorts.log 2> >(tee -a /tmp/fetch_shorts.log >&2)
+0 8 * * 1-5 make -C $STOCKDB fetch_shorts >> $LOGS/fetch_shorts.log 2> >(tee -a $LOGS/fetch_shorts.log >&2)
 
 # Every weekday at 08:04 — splits. Offset from fetch_shorts/fetch_symbols
 # above (same 08:00 slot) to avoid the same lock contention.
-4 8 * * 1-5 /bin/python3 $STOCKDB/fetch_splits.py --db $STOCKDB/stockdb.db >> /tmp/fetch_splits.log 2> >(tee -a /tmp/fetch_splits.log >&2)
+4 8 * * 1-5 /bin/python3 $STOCKDB/fetch_splits.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_splits.log 2> >(tee -a $LOGS/fetch_splits.log >&2)
 
 # Apply consolidations/splits/renames to portfolio holdings — weekdays 08:30 UTC,
 # after fetch_splits (08:04 daily) and fetch_symbol_changes (08:15 Fridays) so
 # same-day upstream corporate_events/symbol_changes rows are already in stockdb.db
-30 8 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/apply_corporate_actions.py >> /tmp/apply_corporate_actions.log 2> >(tee -a /tmp/apply_corporate_actions.log >&2)
+30 8 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/apply_corporate_actions.py >> $LOGS/apply_corporate_actions.log 2> >(tee -a $LOGS/apply_corporate_actions.log >&2)
 
 # Weekly warrant metadata refresh from IB Gateway (Sunday 6am AEST = Saturday 20:00 UTC)
-0 20 * * 6 python3 $DATA/scripts/fetch_options_ib.py --db $STOCKDB/stockdb.db >> /tmp/fetch_options_ib.log 2> >(tee -a /tmp/fetch_options_ib.log >&2)
+0 20 * * 6 python3 $DATA/scripts/fetch_options_ib.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_options_ib.log 2> >(tee -a $LOGS/fetch_options_ib.log >&2)
 
 # Daily EOD from Yahoo Finance — weekdays at 5pm
 0 17 * * 1-5 python3 $STOCKDB/fetch_eod_daily.py --db $STOCKDB/stockdb.db >> $STOCKDB/logs/eod_daily.log 2> >(tee -a $STOCKDB/logs/eod_daily.log >&2)
 
 # Capture live option prices as EOD data — weekdays at 5:10pm AEST
-10 17 * * 1-5 python3 $DATA/scripts/fetch_options_eod.py --db $STOCKDB/stockdb.db >> /tmp/fetch_options_eod.log 2> >(tee -a /tmp/fetch_options_eod.log >&2)
+10 17 * * 1-5 python3 $DATA/scripts/fetch_options_eod.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_options_eod.log 2> >(tee -a $LOGS/fetch_options_eod.log >&2)
 
 # Run the algos
-30 17 * * 1-5 cd $WEB && venv/bin/python3 algo_runner.py >> /tmp/algo_runner.log 2> >(tee -a /tmp/algo_runner.log >&2)
+30 17 * * 1-5 cd $WEB && venv/bin/python3 algo_runner.py >> $LOGS/algo_runner.log 2> >(tee -a $LOGS/algo_runner.log >&2)
 
 # Check alerts and send notifications (Signal). Times are Brisbane (no DST), so Sydney's
 # 10:00 open is 09:00 here in summer.
 # Price targets / % moves: every 5 min, weekdays 09:00-16:55
-*/5 9-16 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/check_alerts.py --prices >> /tmp/check_alerts.log 2> >(tee -a /tmp/check_alerts.log >&2)
+*/5 9-16 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/check_alerts.py --prices >> $LOGS/check_alerts.log 2> >(tee -a $LOGS/check_alerts.log >&2)
 # New announcements for watched stocks: every 5 min, weekdays 06:00-18:55 (covers the 06:30 catch-up fetch)
-*/5 6-18 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/check_alerts.py --announcements >> /tmp/check_alerts.log 2> >(tee -a /tmp/check_alerts.log >&2)
+*/5 6-18 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/check_alerts.py --announcements >> $LOGS/check_alerts.log 2> >(tee -a $LOGS/check_alerts.log >&2)
 # Commodity alerts (price level, % change over 1d-12m, 52-week high/low, MA cross): every
 # 15 min, all hours. Edge-triggered per commodity, so re-checking unchanged data sends nothing;
 # picks up the daily/weekly fetches below soon after they land.
-*/15 * * * * $WEB/venv/bin/python3 $WEB/scripts/check_alerts.py --commodities >> /tmp/check_alerts.log 2> >(tee -a /tmp/check_alerts.log >&2)
+*/15 * * * * $WEB/venv/bin/python3 $WEB/scripts/check_alerts.py --commodities >> $LOGS/check_alerts.log 2> >(tee -a $LOGS/check_alerts.log >&2)
 # Daily digest after the close, for users who opted in: 16:45 Sydney is 15:45 here in summer
 # and 16:45 in winter, so run at both; the script waits for 16:45 Sydney and sends once a day.
-45 15,16 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/send_digest.py >> /tmp/send_digest.log 2> >(tee -a /tmp/send_digest.log >&2)
+45 15,16 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/send_digest.py >> $LOGS/send_digest.log 2> >(tee -a $LOGS/send_digest.log >&2)
 
 # Kronos predictions + backtest — weekdays 5:45pm UTC, after EOD + algos
 # Kronos paper trading (asx-web/kronos_paper.py): 18:30 settle + plan the next cohort (Kronos import
 # lands ~17:53), 08:40 fallback plan, 09:55 Sydney pre-open entries, 15:55 Sydney exits (13:55 on
 # the 24/31 Dec early closes). Cron is Brisbane time, so open/close fire at both possible hours and
 # the script skips the one outside its Sydney window.
-40 8 * * 1-5 cd $WEB && venv/bin/python3 scripts/kronos_paper.py plan >> /tmp/kronos_paper.log 2>&1
-55 8,9 * * 1-5 cd $WEB && venv/bin/python3 scripts/kronos_paper.py open >> /tmp/kronos_paper.log 2>&1
-55 14,15 * * 1-5 cd $WEB && venv/bin/python3 scripts/kronos_paper.py close >> /tmp/kronos_paper.log 2>&1
-55 12,13 24,31 12 * cd $WEB && venv/bin/python3 scripts/kronos_paper.py close >> /tmp/kronos_paper.log 2>&1
-30 18 * * 1-5 cd $WEB && venv/bin/python3 scripts/kronos_paper.py settle >> /tmp/kronos_paper.log 2>&1
+40 8 * * 1-5 cd $WEB && venv/bin/python3 scripts/kronos_paper.py plan >> $LOGS/kronos_paper.log 2>&1
+55 8,9 * * 1-5 cd $WEB && venv/bin/python3 scripts/kronos_paper.py open >> $LOGS/kronos_paper.log 2>&1
+55 14,15 * * 1-5 cd $WEB && venv/bin/python3 scripts/kronos_paper.py close >> $LOGS/kronos_paper.log 2>&1
+55 12,13 24,31 12 * cd $WEB && venv/bin/python3 scripts/kronos_paper.py close >> $LOGS/kronos_paper.log 2>&1
+30 18 * * 1-5 cd $WEB && venv/bin/python3 scripts/kronos_paper.py settle >> $LOGS/kronos_paper.log 2>&1
 45 17 * * 1-5 $DATA/analysis/trigger_kronos.sh >> $DATA/analysis/logs/kronos_trigger.log 2> >(tee -a $DATA/analysis/logs/kronos_trigger.log >&2)
 
 # Weekly fundamentals from Yahoo Finance — Friday evening (after EOD + algos)
-30 18 * * 5 python3 $DATA/scripts/fetch_fundamentals.py --db $STOCKDB/stockdb.db >> /tmp/fetch_fundamentals.log 2> >(tee -a /tmp/fetch_fundamentals.log >&2)
+30 18 * * 5 python3 $DATA/scripts/fetch_fundamentals.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_fundamentals.log 2> >(tee -a $LOGS/fetch_fundamentals.log >&2)
 
 # Weekly events fetch — Friday after fundamentals
-0 19 * * 5 python3 $DATA/scripts/fetch_events.py --db $STOCKDB/stockdb.db >> /tmp/fetch_events.log 2> >(tee -a /tmp/fetch_events.log >&2)
+0 19 * * 5 python3 $DATA/scripts/fetch_events.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_events.log 2> >(tee -a $LOGS/fetch_events.log >&2)
 
 # Monthly annual financial statements (income/balance/cashflow) — Saturday after weekly fundamentals
 # Runs ~47 min (2200 symbols); moved from 21:00 to 20:00 UTC so it finishes well
 # before the 21:30/21:35 daily crypto+FX jobs below (was colliding, 1 symbol/week
 # lost to "database is locked").
-0 20 * * 6 python3 $DATA/scripts/fetch_financials.py --db $STOCKDB/stockdb.db >> /tmp/fetch_financials.log 2> >(tee -a /tmp/fetch_financials.log >&2)
+0 20 * * 6 python3 $DATA/scripts/fetch_financials.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_financials.log 2> >(tee -a $LOGS/fetch_financials.log >&2)
 
 # Weekly shares on issue from ASX (drives market cap) — Sunday 09:00, nothing else runs then
-0 9 * * 0 python3 $DATA/scripts/fetch_asx_shares.py --db $STOCKDB/stockdb.db >> /tmp/fetch_asx_shares.log 2> >(tee -a /tmp/fetch_asx_shares.log >&2)
+0 9 * * 0 python3 $DATA/scripts/fetch_asx_shares.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_asx_shares.log 2> >(tee -a $LOGS/fetch_asx_shares.log >&2)
 
 # Monthly shares-on-issue history — Saturday after financials, offset from the
 # daily crypto/FX jobs below (both hit stockdb.db at 21:30-21:35) to avoid lock contention
-50 21 * * 6 python3 $DATA/scripts/fetch_shares.py --db $STOCKDB/stockdb.db >> /tmp/fetch_shares.log 2> >(tee -a /tmp/fetch_shares.log >&2)
+50 21 * * 6 python3 $DATA/scripts/fetch_shares.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_shares.log 2> >(tee -a $LOGS/fetch_shares.log >&2)
 
 # Monthly dividends from Yahoo Finance — 1st of each month at 19:00 UTC
-0 19 1 * * python3 $DATA/scripts/fetch_dividends.py --db $STOCKDB/stockdb.db >> /tmp/fetch_dividends.log 2> >(tee -a /tmp/fetch_dividends.log >&2)
+0 19 1 * * python3 $DATA/scripts/fetch_dividends.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_dividends.log 2> >(tee -a $LOGS/fetch_dividends.log >&2)
 
 # Daily commodity prices (yfinance) — weekdays 21:00 UTC (7am AEST next day)
 # Switch to --source te and add TE_API_KEY=... when a Trading Economics key is available
-0 21 * * 1-5 python3 $DATA/scripts/fetch_commodities.py --db $STOCKDB/stockdb.db --source yf >> /tmp/fetch_commodities.log 2> >(tee -a /tmp/fetch_commodities.log >&2)
+0 21 * * 1-5 python3 $DATA/scripts/fetch_commodities.py --db $STOCKDB/stockdb.db --source yf >> $LOGS/fetch_commodities.log 2> >(tee -a $LOGS/fetch_commodities.log >&2)
 
 # Trading Economics commodities — weekly Wednesday 22:00 UTC (Thursday 8am AEST)
 # Fetches: THERMAL-COAL, ALUMINIUM, ZINC, NICKEL, LEAD, IRON-ORE, NATURAL-GAS
-0 22 * * 3 python3 $DATA/scripts/fetch_trading_economics.py --db $STOCKDB/stockdb.db --all >> /tmp/fetch_trading_economics.log 2> >(tee -a /tmp/fetch_trading_economics.log >&2)
+0 22 * * 3 python3 $DATA/scripts/fetch_trading_economics.py --db $STOCKDB/stockdb.db --all >> $LOGS/fetch_trading_economics.log 2> >(tee -a $LOGS/fetch_trading_economics.log >&2)
 
 # Manganese price from Jupiter Mines/Shanghai Metals Market — weekly Saturday 22:00 UTC (Sunday 8am AEST)
 # Fetches: MANGANESE in CNY/mtu
-0 22 * * 6 python3 $DATA/scripts/fetch_manganese.py --db $STOCKDB/stockdb.db >> /tmp/fetch_manganese.log 2> >(tee -a /tmp/fetch_manganese.log >&2)
+0 22 * * 6 python3 $DATA/scripts/fetch_manganese.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_manganese.log 2> >(tee -a $LOGS/fetch_manganese.log >&2)
 
 # Industrial metals from metals.dev API — weekly Sunday 22:00 UTC (Monday 8am AEST)
 # Fetches: LEAD, ALUMINIUM, ZINC, NICKEL (all in one API request)
-0 22 * * 0 python3 $DATA/scripts/fetch_metals_dev.py --db $STOCKDB/stockdb.db >> /tmp/fetch_metals_dev.log 2> >(tee -a /tmp/fetch_metals_dev.log >&2)
+0 22 * * 0 python3 $DATA/scripts/fetch_metals_dev.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_metals_dev.log 2> >(tee -a $LOGS/fetch_metals_dev.log >&2)
 
 # Previous business day catch-up — fills any announcements filed after the last --today run, then extracts
 30 6 * * 1-5 $ANNOUNCEMENTS/fetch_and_extract.sh >> $ANNOUNCEMENTS/logs/prevday.log 2> >(tee -a $ANNOUNCEMENTS/logs/prevday.log >&2)
@@ -120,13 +122,13 @@ WEB=/home/bill/code/asx/asx-web
 
 
 # Monthly registrar mapping refresh — 1st of each month at 22:10 UTC (8:10am AEST)
-10 22 1 * * python3 $ANNOUNCEMENTS/fetch_registrars.py --db $ANNOUNCEMENTS/announcements.db >> /tmp/fetch_registrars.log 2> >(tee -a /tmp/fetch_registrars.log >&2)
+10 22 1 * * python3 $ANNOUNCEMENTS/fetch_registrars.py --db $ANNOUNCEMENTS/announcements.db >> $LOGS/fetch_registrars.log 2> >(tee -a $LOGS/fetch_registrars.log >&2)
 
 # Daily crypto prices (7 days/week) — 21:30 UTC (7:30am AEST next day)
-30 21 * * * python3 $DATA/scripts/fetch_crypto.py --db $STOCKDB/stockdb.db >> /tmp/fetch_crypto.log 2> >(tee -a /tmp/fetch_crypto.log >&2)
+30 21 * * * python3 $DATA/scripts/fetch_crypto.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_crypto.log 2> >(tee -a $LOGS/fetch_crypto.log >&2)
 
 # Daily FX rates (7 days/week) — 21:35 UTC (5 min after crypto)
-35 21 * * * python3 $DATA/scripts/fetch_currencies.py --db $STOCKDB/stockdb.db >> /tmp/fetch_currencies.log 2> >(tee -a /tmp/fetch_currencies.log >&2)
+35 21 * * * python3 $DATA/scripts/fetch_currencies.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_currencies.log 2> >(tee -a $LOGS/fetch_currencies.log >&2)
 
 # Nightly users.db snapshot — 05:45 Brisbane, before the 06:15 root rsync backup,
 # so that backup copies a consistent file rather than the live db mid-write.
@@ -138,7 +140,7 @@ WEB=/home/bill/code/asx/asx-web
 46 5 * * * umask 077; sqlite3 $ANNOUNCEMENTS/announcements.db ".backup $ANNOUNCEMENTS/announcements.db.backup.tmp" && [ "$(sqlite3 $ANNOUNCEMENTS/announcements.db.backup.tmp 'PRAGMA integrity_check')" = ok ] && mv $ANNOUNCEMENTS/announcements.db.backup.tmp $ANNOUNCEMENTS/announcements.db.backup.nightly || echo "$(date) announcements.db nightly snapshot FAILED; previous announcements.db.backup.nightly kept" >&2
 
 # Weekly cleanup of fermi_api_calls rows older than 90 days (Sunday 3am)
-#0 3 * * 0 python3 -c "import sqlite3,os; from datetime import datetime,timezone,timedelta; db=os.path.join('$WEB','users.db'); c=sqlite3.connect(db); r=c.execute('DELETE FROM fermi_api_calls WHERE timestamp < ?',((datetime.now(timezone.utc)-timedelta(days=90)).strftime('%Y-%m-%dT%H:%M:%SZ'),)); c.commit(); print(f'Deleted {r.rowcount} rows'); c.close()" >> /tmp/fermi_cleanup.log 2> >(tee -a /tmp/fermi_cleanup.log >&2)
+#0 3 * * 0 python3 -c "import sqlite3,os; from datetime import datetime,timezone,timedelta; db=os.path.join('$WEB','users.db'); c=sqlite3.connect(db); r=c.execute('DELETE FROM fermi_api_calls WHERE timestamp < ?',((datetime.now(timezone.utc)-timedelta(days=90)).strftime('%Y-%m-%dT%H:%M:%SZ'),)); c.commit(); print(f'Deleted {r.rowcount} rows'); c.close()" >> $LOGS/fermi_cleanup.log 2> >(tee -a $LOGS/fermi_cleanup.log >&2)
 
 # Nightly test-suite health check — 15:00 UTC = 1am AEST (Brisbane, no DST) daily.
 # Headless Claude Code run (see nightly_test_check.sh — inline prompt hit
@@ -146,4 +148,7 @@ WEB=/home/bill/code/asx/asx-web
 # failures via push notification + a project memory note, takes no other
 # action (no edits/fixes/commits/pushes).
 47 5 * * * umask 077; sqlite3 $WEB/kronos_paper.db ".backup $WEB/kronos_paper.db.backup.tmp" && [ "$(sqlite3 $WEB/kronos_paper.db.backup.tmp 'PRAGMA integrity_check')" = ok ] && mv $WEB/kronos_paper.db.backup.tmp $WEB/kronos_paper.db.backup.nightly || echo "$(date) kronos_paper.db nightly snapshot FAILED; previous kronos_paper.db.backup.nightly kept" >&2
-0 15 * * * /home/bill/code/asx/nightly_test_check.sh >> /tmp/nightly_tests.log 2> >(tee -a /tmp/nightly_tests.log >&2)
+0 15 * * * /home/bill/code/asx/nightly_test_check.sh >> $LOGS/nightly_tests.log 2> >(tee -a $LOGS/nightly_tests.log >&2)
+
+# Rotate $LOGS/*.log (user-level logrotate, state file in $LOGS; see logrotate.conf).
+5 0 * * * /usr/sbin/logrotate -s $LOGS/.logrotate.state /home/bill/code/asx/logrotate.conf >> $LOGS/logrotate.log 2>&1
