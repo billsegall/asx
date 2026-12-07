@@ -150,5 +150,6 @@ LOGS=/home/bill/code/asx/logs
 47 5 * * * umask 077; sqlite3 $WEB/kronos_paper.db ".backup $WEB/kronos_paper.db.backup.tmp" && [ "$(sqlite3 $WEB/kronos_paper.db.backup.tmp 'PRAGMA integrity_check')" = ok ] && mv $WEB/kronos_paper.db.backup.tmp $WEB/kronos_paper.db.backup.nightly || echo "$(date) kronos_paper.db nightly snapshot FAILED; previous kronos_paper.db.backup.nightly kept" >&2
 0 15 * * * /home/bill/code/asx/nightly_test_check.sh >> $LOGS/nightly_tests.log 2> >(tee -a $LOGS/nightly_tests.log >&2)
 
-# Rotate $LOGS/*.log (user-level logrotate, state file in $LOGS; see logrotate.conf).
+# Rotate $LOGS/*.log and the announcements today/prevday logs (user-level logrotate,
+# state file in $LOGS; see logrotate.conf).
 5 0 * * * /usr/sbin/logrotate -s $LOGS/.logrotate.state /home/bill/code/asx/logrotate.conf >> $LOGS/logrotate.log 2>&1
