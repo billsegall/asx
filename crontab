@@ -59,6 +59,9 @@ LOGS=/home/bill/code/asx/logs
 # 15 min, all hours. Edge-triggered per commodity, so re-checking unchanged data sends nothing;
 # picks up the daily/weekly fetches below soon after they land.
 */15 * * * * $WEB/venv/bin/python3 $WEB/scripts/check_alerts.py --commodities >> $LOGS/check_alerts.log 2> >(tee -a $LOGS/check_alerts.log >&2)
+# Merger-arbitrage spread alerts: every 15 min, weekdays 09:00-16:45 Brisbane (market hours +
+# the summer offset). Edge-triggered per deal, so unchanged spreads send nothing.
+*/15 9-16 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/check_alerts.py --arbitrage >> $LOGS/check_alerts.log 2> >(tee -a $LOGS/check_alerts.log >&2)
 # Daily digest after the close, for users who opted in: 16:45 Sydney is 15:45 here in summer
 # and 16:45 in winter, so run at both; the script waits for 16:45 Sydney and sends once a day.
 45 15,16 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/send_digest.py >> $LOGS/send_digest.log 2> >(tee -a $LOGS/send_digest.log >&2)
