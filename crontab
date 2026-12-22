@@ -142,6 +142,10 @@ LOGS=/home/bill/code/asx/logs
 # Same for announcements.db (quiet then: first scrape is 06:30).
 46 5 * * * umask 077; sqlite3 $ANNOUNCEMENTS/announcements.db ".backup $ANNOUNCEMENTS/announcements.db.backup.tmp" && [ "$(sqlite3 $ANNOUNCEMENTS/announcements.db.backup.tmp 'PRAGMA integrity_check')" = ok ] && mv $ANNOUNCEMENTS/announcements.db.backup.tmp $ANNOUNCEMENTS/announcements.db.backup.nightly || echo "$(date) announcements.db nightly snapshot FAILED; previous announcements.db.backup.nightly kept" >&2
 
+# And stockdb.db (~2.6GB, about a minute with the check). The root backup archives this
+# snapshot every night in place of the live file, so it must finish before 06:15.
+48 5 * * * umask 077; sqlite3 $STOCKDB/stockdb.db ".backup $STOCKDB/stockdb.db.backup.tmp" && [ "$(sqlite3 $STOCKDB/stockdb.db.backup.tmp 'PRAGMA integrity_check')" = ok ] && mv $STOCKDB/stockdb.db.backup.tmp $STOCKDB/stockdb.db.backup.nightly || echo "$(date) stockdb.db nightly snapshot FAILED; previous stockdb.db.backup.nightly kept" >&2
+
 # Weekly cleanup of fermi_api_calls rows older than 90 days (Sunday 3am)
 #0 3 * * 0 python3 -c "import sqlite3,os; from datetime import datetime,timezone,timedelta; db=os.path.join('$WEB','users.db'); c=sqlite3.connect(db); r=c.execute('DELETE FROM fermi_api_calls WHERE timestamp < ?',((datetime.now(timezone.utc)-timedelta(days=90)).strftime('%Y-%m-%dT%H:%M:%SZ'),)); c.commit(); print(f'Deleted {r.rowcount} rows'); c.close()" >> $LOGS/fermi_cleanup.log 2> >(tee -a $LOGS/fermi_cleanup.log >&2)
 
