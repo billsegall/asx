@@ -37,7 +37,11 @@ LOGS=/home/bill/code/asx/logs
 # same-day upstream corporate_events/symbol_changes rows are already in stockdb.db
 30 8 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/apply_corporate_actions.py >> $LOGS/apply_corporate_actions.log 2> >(tee -a $LOGS/apply_corporate_actions.log >&2)
 
-# Weekly warrant metadata refresh from IB Gateway (Sunday 6am AEST = Saturday 20:00 UTC)
+# Newly listed options and option code changes, from company filings — weekdays at 4:55pm,
+# after the last filings fetch (16:31) and before the EOD price jobs below
+55 16 * * 1-5 python3 $DATA/scripts/fetch_options_filings.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_options_filings.log 2> >(tee -a $LOGS/fetch_options_filings.log >&2)
+
+# Weekly warrant metadata refresh from IB Gateway (Saturday 8pm AEST)
 0 20 * * 6 python3 $DATA/scripts/fetch_options_ib.py --db $STOCKDB/stockdb.db >> $LOGS/fetch_options_ib.log 2> >(tee -a $LOGS/fetch_options_ib.log >&2)
 
 # Daily EOD from Yahoo Finance — weekdays at 5pm

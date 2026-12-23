@@ -56,7 +56,7 @@ crontab $HOME/code/asx/crontab
 
 ```
 asx-data/stockdb/stockdb.db  ←─ fetch_shorts, fetch_eod_daily, fetch_symbols (server cron)
-                             ←─ fetch_symbol_changes, fetch_options          (server cron)
+                             ←─ fetch_symbol_changes, fetch_options_*        (server cron)
                              ←─ fetch_commodities, fetch_trading_economics    (server cron)
                              ←─ fetch_metals_dev, fetch_manganese             (server cron)
                              ←─ analysis/sync.sh                             (realiti-wsl)
@@ -79,7 +79,7 @@ asx-web/asx.py           (port 7000, proxies to backend)
 - `corporate_events` — splits/consolidations
 - `symbol_changes` — ASX code renames (old → new), with the company's new name
 - `symbol_history_migrations` — audit ledger for moving a renamed symbol's market-data history (endofday, dividends, fundamentals, etc.) from its old code to its new one
-- `asx_options` — ASX-listed warrants (IB Gateway primary, Markit fallback)
+- `asx_options` — ASX-listed options (found in company filings; terms from IB Gateway, prices from IB with Markit fallback)
 - `kronos_predictions` — daily ML price-direction predictions
 - `eod_fetch_failures` — tracks symbols with consecutive missed EOD fetches
 - `commodity_meta`, `commodity_prices` — 25 tracked commodities, 4 sources (yfinance, Trading Economics, metals.dev, Jupiter Mines)
