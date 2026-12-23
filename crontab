@@ -70,13 +70,6 @@ LOGS=/home/bill/code/asx/logs
 # and 16:45 in winter, so run at both; the script waits for 16:45 Sydney and sends once a day.
 45 15,16 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/send_digest.py >> $LOGS/send_digest.log 2> >(tee -a $LOGS/send_digest.log >&2)
 
-# Kronos was retired 2026-12-22. These two paper-trading jobs only sell and record the
-# trades still open, the last due 2026-12-30; delete them after that. Cron is Brisbane time, so
-# close fires at both possible hours and the script skips the one outside its Sydney window
-# (15:55, or 13:55 on the 24/31 Dec early closes).
-55 14,15 22-31 12 * cd $WEB && venv/bin/python3 scripts/kronos_paper.py close >> $LOGS/kronos_paper.log 2>&1
-55 12,13 24,31 12 * cd $WEB && venv/bin/python3 scripts/kronos_paper.py close >> $LOGS/kronos_paper.log 2>&1
-30 18 22-31 12 * cd $WEB && venv/bin/python3 scripts/kronos_paper.py settle >> $LOGS/kronos_paper.log 2>&1
 # Nightly GPU analysis on realiti (analysis/sync.sh: short/volume signals, correlations, EOFY,
 # warrants, announcement correlations), after EOD. Named for Kronos, which it no longer runs.
 45 17 * * 1-5 $DATA/analysis/trigger_kronos.sh >> $DATA/analysis/logs/kronos_trigger.log 2> >(tee -a $DATA/analysis/logs/kronos_trigger.log >&2)
@@ -158,7 +151,6 @@ LOGS=/home/bill/code/asx/logs
 # cron's line-length limit): runs each repo's own pytest suite, reports
 # failures via push notification + a project memory note, takes no other
 # action (no edits/fixes/commits/pushes).
-47 5 * * * umask 077; sqlite3 $WEB/kronos_paper.db ".backup $WEB/kronos_paper.db.backup.tmp" && [ "$(sqlite3 $WEB/kronos_paper.db.backup.tmp 'PRAGMA integrity_check')" = ok ] && mv $WEB/kronos_paper.db.backup.tmp $WEB/kronos_paper.db.backup.nightly || echo "$(date) kronos_paper.db nightly snapshot FAILED; previous kronos_paper.db.backup.nightly kept" >&2
 0 15 * * * /home/bill/code/asx/nightly_test_check.sh >> $LOGS/nightly_tests.log 2> >(tee -a $LOGS/nightly_tests.log >&2)
 
 # Rotate $LOGS/*.log and the announcements today/prevday logs (user-level logrotate,
