@@ -70,7 +70,7 @@ LOGS=/home/bill/code/asx/logs
 # and 16:45 in winter, so run at both; the script waits for 16:45 Sydney and sends once a day.
 45 15,16 * * 1-5 $WEB/venv/bin/python3 $WEB/scripts/send_digest.py >> $LOGS/send_digest.log 2> >(tee -a $LOGS/send_digest.log >&2)
 
-# Nightly GPU analysis on realiti (analysis/sync.sh: short/volume signals, correlations, EOFY,
+# Nightly GPU analysis on realiti (analysis/sync.sh: correlations, EOFY,
 # warrants, announcement correlations), after EOD. Named for Kronos, which it no longer runs.
 45 17 * * 1-5 $DATA/analysis/trigger_kronos.sh >> $DATA/analysis/logs/kronos_trigger.log 2> >(tee -a $DATA/analysis/logs/kronos_trigger.log >&2)
 
